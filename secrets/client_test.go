@@ -124,3 +124,34 @@ func TestCatalogCRUD(t *testing.T) {
 	_, err = c.DeleteSecret(ctx, id, got.ETag)
 	check(err)
 }
+
+type changingToken struct{ token string }
+
+func (s *changingToken) Token(context.Context) (string, error) { return s.token, nil }
+func TestTokenSource(t *testing.T) {
+	headers := make(chan string, 3)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		headers <- r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("ETag", `"1"`)
+		_, _ = io.WriteString(w, "[]")
+	}))
+	defer server.Close()
+	transport := v3.NewWithClient(server.Client()).SetBaseURL(server.URL)
+	defer transport.Close()
+	source := &changingToken{}
+	api := NewClientWithTokenSource(transport, source)
+	for _, value := range []string{"first", "second"} {
+		source.token = value
+		if _, err := api.ListSecrets(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if <-headers != "Bearer "+value {
+			t.Fatal("stale authorization")
+		}
+	}
+	source.token = ""
+	if _, err := api.ListSecrets(t.Context()); err == nil || len(headers) > 0 {
+		t.Fatal("request without credentials")
+	}
+}
