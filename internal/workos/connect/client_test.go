@@ -43,7 +43,9 @@ func TestBrowser(t *testing.T) {
 		if r.FormValue("grant_type") == "refresh_token" {
 			refresh = "second"
 		}
-		fmt.Fprintf(w, `{"access_token":"synthetic","token_type":"Bearer","expires_in":3600,"refresh_token":"%s"}`, refresh)
+		if _, err := fmt.Fprintf(w, `{"access_token":"synthetic","token_type":"Bearer","expires_in":3600,"refresh_token":"%s"}`, refresh); err != nil {
+			t.Error("could not write fixture response")
+		}
 	}))
 	defer server.Close()
 	store := &memoryStore{}
@@ -67,7 +69,9 @@ func TestBrowser(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			resp.Body.Close()
+			if err := resp.Body.Close(); err != nil {
+				return err
+			}
 			if resp.StatusCode != check.status {
 				t.Fatal("wrong callback status")
 			}
@@ -98,10 +102,12 @@ func TestMachine(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if len(calls) > 1 {
-			http.Error(w, "fixture", 401)
+			http.Error(w, "fixture", http.StatusUnauthorized)
 			return
 		}
-		fmt.Fprint(w, `{"access_token":"synthetic","token_type":"Bearer","expires_in":3600}`)
+		if _, err := fmt.Fprint(w, `{"access_token":"synthetic","token_type":"Bearer","expires_in":3600}`); err != nil {
+			t.Error("could not write fixture response")
+		}
 	}))
 	defer server.Close()
 	src := &Source{cfg: ClientConfig{Issuer: server.URL, ClientID: "client_ci", ClientSecret: "fixture"}, httpClient: server.Client()}

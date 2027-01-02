@@ -138,7 +138,7 @@ func TestTokenSource(t *testing.T) {
 	}))
 	defer server.Close()
 	transport := v3.NewWithClient(server.Client()).SetBaseURL(server.URL)
-	defer transport.Close()
+	defer func() { _ = transport.Close() }()
 	source := &changingToken{}
 	api := NewClientWithTokenSource(transport, source)
 	for _, value := range []string{"first", "second"} {
