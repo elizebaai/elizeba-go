@@ -25,21 +25,39 @@ type HTTPError struct{ Status int }
 func (e *HTTPError) Error() string { return fmt.Sprintf("catalog request failed (HTTP %d)", e.Status) }
 
 type httpClient struct {
-	http  *v3.Client
-	token string
+	http   *v3.Client
+	token  string
+	source TokenSource
 }
 
 // NewClientFromResty uses a caller-owned client. Configure HTTPS and disable redirects and retries.
-func NewClientFromResty(c *v3.Client, token string) Client { return &httpClient{c, token} }
+func NewClientFromResty(c *v3.Client, token string) Client { return &httpClient{http: c, token: token} }
+
+// TokenSource supplies credentials for a catalog request.
+type TokenSource interface {
+	Token(context.Context) (string, error)
+}
+
+func NewClientWithTokenSource(c *v3.Client, source TokenSource) Client {
+	return &httpClient{http: c, source: source}
+}
 
 func send[T any](ctx context.Context, c *httpClient, method, path string, id, target uuid.UUID, tag string, body any, opts []resty.RequestOption) (Result[T], error) {
 	var result Result[T]
-	if c.http == nil || c.token == "" || (path != "/secrets" && id == uuid.Nil) ||
+	if c.http == nil || (c.source == nil && c.token == "") || (path != "/secrets" && id == uuid.Nil) ||
 		(path == "/secrets/{id}/targets/{target}" && target == uuid.Nil) ||
 		(method != http.MethodGet && path != "/secrets" && tag == "") {
 		return result, errors.New("missing catalog client, identity or revision")
 	}
-	req := c.http.R().SetContext(ctx).SetMethod(method).SetURL(path).SetPathParam("id", id.String()).SetPathParam("target", target.String()).SetAuthToken(c.token)
+	token := c.token
+	if c.source != nil {
+		var err error
+		token, err = c.source.Token(ctx)
+		if err != nil || token == "" {
+			return result, errors.New("catalog authentication failed")
+		}
+	}
+	req := c.http.R().SetContext(ctx).SetMethod(method).SetURL(path).SetPathParam("id", id.String()).SetPathParam("target", target.String()).SetAuthToken(token)
 	if body != nil {
 		req.SetBody(body)
 	}
