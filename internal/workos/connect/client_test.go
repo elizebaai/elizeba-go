@@ -47,7 +47,7 @@ func TestBrowser(t *testing.T) {
 	}))
 	defer server.Close()
 	store := &memoryStore{}
-	src := &Source{cfg: Config{Issuer: server.URL, ClientID: "client_cli"}, store: store, httpClient: server.Client()}
+	src := &Source{cfg: ClientConfig{Issuer: server.URL, ClientID: "client_cli"}, store: store, httpClient: server.Client()}
 	err := src.Login(t.Context(), func(target string) error {
 		u, err := url.Parse(target)
 		if err != nil {
@@ -104,7 +104,7 @@ func TestMachine(t *testing.T) {
 		fmt.Fprint(w, `{"access_token":"synthetic","token_type":"Bearer","expires_in":3600}`)
 	}))
 	defer server.Close()
-	src := &Source{cfg: Config{Issuer: server.URL, ClientID: "client_ci", ClientSecret: "fixture"}, httpClient: server.Client()}
+	src := &Source{cfg: ClientConfig{Issuer: server.URL, ClientID: "client_ci", ClientSecret: "fixture"}, httpClient: server.Client()}
 	for range 2 {
 		if _, err := src.Token(t.Context()); err != nil {
 			t.Fatal(err)
@@ -116,5 +116,23 @@ func TestMachine(t *testing.T) {
 	src.until = time.Time{}
 	if v, err := src.Token(t.Context()); v != "" || err == nil || strings.Contains(err.Error(), "fixture") {
 		t.Fatal("failed exchange exposed credentials")
+	}
+}
+
+func TestClientStoreBoundary(t *testing.T) {
+	cfg := ClientConfig{Endpoint: "https://api.example.invalid", Issuer: "https://issuer.example.invalid", ClientID: "client_cli"}
+	if _, err := NewClient(cfg, nil); err == nil {
+		t.Fatal("missing credential store")
+	}
+	if _, err := NewClient(cfg, &memoryStore{}); err != nil {
+		t.Fatal(err)
+	}
+	cfg.ClientSecret = "fixture"
+	src, err := NewClient(cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src.Login(t.Context(), func(string) error { t.Fatal("machine opened browser"); return nil }) == nil || src.Logout() == nil {
+		t.Fatal("machine used interactive session")
 	}
 }

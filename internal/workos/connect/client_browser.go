@@ -3,8 +3,6 @@ package connect
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"io"
 	"log"
@@ -12,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/elizebaai/elizeba-go/internal/oauth"
 )
 
 // Login opens a public-client authorization flow on a temporary loopback port.
@@ -31,9 +31,8 @@ func (s *Source) Login(ctx context.Context, open func(string) error) error {
 	host := ln.Addr().String()
 	redirect := "http://" + host + "/auth/callback"
 	state := rand.Text()
-	verifier := rand.Text() + rand.Text()
-	digest := sha256.Sum256([]byte(verifier))
-	params := url.Values{"response_type": {"code"}, "client_id": {s.cfg.ClientID}, "redirect_uri": {redirect}, "state": {state}, "code_challenge": {base64.RawURLEncoding.EncodeToString(digest[:])}, "code_challenge_method": {"S256"}, "scope": {"openid offline_access " + catalogScope}}
+	verifier, challenge := oauth.PKCE()
+	params := url.Values{"response_type": {"code"}, "client_id": {s.cfg.ClientID}, "redirect_uri": {redirect}, "state": {state}, "code_challenge": {challenge}, "code_challenge_method": {"S256"}, "scope": {"openid offline_access " + catalogScope}}
 	result := make(chan string, 1)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -81,6 +80,10 @@ func (s *Source) Login(ctx context.Context, open func(string) error) error {
 			return err
 		}
 		defer unlock()
-		return s.exchange(ctx, map[string]string{"grant_type": "authorization_code", "code": code, "redirect_uri": redirect, "code_verifier": verifier})
+		out, err := s.endpoint().AuthorizationCode(ctx, code, redirect, verifier)
+		if err == nil && out.Refresh == "" {
+			return errors.New("missing refresh token, enable offline_access")
+		}
+		return s.accept(out, err)
 	}
 }

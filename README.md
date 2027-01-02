@@ -15,13 +15,13 @@ For local access use the public client and run `elizeba auth login`. Register
 The CLI stores refresh credentials in the OS keychain. Run `elizeba auth logout`
 to remove them locally. Already issued tokens may remain valid until expiry.
 
-For automation use a separate M2M client ID and inject `ELIZEBA_CLIENT_SECRET`
-from the CI secret store. Never supply that secret to a browser or public client.
+Machine access works locally and in automation. Use a separate M2M client ID
+and inject `ELIZEBA_CLIENT_SECRET` from a secret store. Never supply that secret to a browser or public client.
 
 Create a source with `connect.New(connect.Config{Endpoint: endpoint, Issuer: issuer,
 ClientID: id, ClientSecret: secret})`, handle the error, and pass the source to
-`secrets.NewClientWithTokenSource(client, source)`. Leave the secret empty for
-local login. Bind the Resty base URL to the same trusted endpoint. Do not follow
+`secrets.NewClientWithTokenSource(client, source)`. Omit the secret for
+browser login. Bind the Resty base URL to the same trusted endpoint. Do not follow
 redirects, enable HTTP debug logs or print credentials.
 
 Run `go test ./...` with Go 1.26 or newer. Licensed under Apache-2.0.
