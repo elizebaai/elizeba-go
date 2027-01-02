@@ -27,7 +27,7 @@ func (s *Source) Login(ctx context.Context, open func(string) error) error {
 	if err != nil {
 		return errors.New("cannot start loopback sign-in listener")
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	host := ln.Addr().String()
 	redirect := "http://" + host + "/auth/callback"
 	state := rand.Text()

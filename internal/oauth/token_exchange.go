@@ -57,7 +57,7 @@ func (e TokenEndpoint) exchange(ctx context.Context, fields map[string]string) (
 	} else {
 		client = resty.New()
 	}
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	client.SetRedirectPolicy(resty.RedirectNoPolicy()).SetRetryCount(0).SetTimeout(15 * time.Second).SetResponseBodyLimit(1 << 20)
 	var out Tokens
 	start := time.Now()
