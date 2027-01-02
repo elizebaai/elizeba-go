@@ -1,0 +1,44 @@
+name: Prepare SDK release draft
+on: workflow_dispatch
+permissions:
+  contents: read
+env:
+  GOWORK: "off"
+  GOFLAGS: -p=1
+  GOPROXY: https://proxy.golang.org
+jobs:
+  verify:
+    if: github.ref_type == 'tag' && github.ref_protected && vars.RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          [[ $GITHUB_REF_NAME =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+      - run: |
+          go mod tidy -diff
+          go mod verify
+          go vet ./...
+          go test -race -mod=readonly ./...
+  draft:
+    needs: verify
+    environment: sdk-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Prepare a draft for the existing verified tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          test "$tag_sha" = "$GITHUB_SHA"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --title "$GITHUB_REF_NAME" --generate-notes
